@@ -55,35 +55,63 @@ cartSchema.index({ user: 1 }, { unique: true });
 
 export const Cart = model<ICart>("Cart", cartSchema);
 
- export interface IOrderItem extends Document {
+ export interface IOrderItem  {
   product: Types.ObjectId;
   quantity: Number;
   name: string;
+  unitPriceKobo:number;
+  lineTotalKobo:number
 
 }
 
-  export interface IOrder extends Document {
+export interface IOrder {
   user: Types.ObjectId;
   items: IOrderItem[];
-  totalAmount: number;
+  totalAmountKobo: number;
   status: "pending" | "paid" | "shipped" | "completed" | "cancelled";
   createdAt: Date;
-
+  updatedAt: Date;
 }
-
-export const orderSchema = new Schema({
-  user: { type: Types.ObjectId, ref: "User", required: true },
-  items: [
-    {
-      product: { type: Types.ObjectId, ref: "Product", required: true },
-      quantity: { type: Number, default: 1 },
+const orderItemSchema = new Schema<IOrderItem>(
+  {
+    product: {
+      type: Schema.Types.ObjectId,
+      ref: "Product",
+      required: true,
     },
-  ],
-  totalAmount: { type: Number, required: true },
-  status: { type: String, enum: ["pending", "paid", "shipped", "completed", "cancelled"], default: "pending" },
-  createdAt: { type: Date, default: Date.now },
-});
+    name: { type: String, required: true },
+    quantity: { type: Number, required: true, min: 1 },
+    unitPriceKobo: { type: Number, required: true, min: 0 },
+    lineTotalKobo: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
 
+
+export const orderSchema = new Schema<IOrder>(
+  {
+    user: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    items: {
+      type: [orderItemSchema],
+      required: true,
+    },
+    totalAmountKobo: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    status: {
+      type: String,
+      enum: ["pending", "paid", "shipped", "completed", "cancelled"],
+      default: "pending",
+    },
+  },
+  { timestamps: true }
+);
 export const Order = model<IOrder>("Order", orderSchema);
 
 
