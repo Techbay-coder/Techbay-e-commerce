@@ -50,14 +50,14 @@ const cartSchema = new Schema<ICart>({
     },
   ],
   updatedAt: { type: Date, default: Date.now },
-});
+}, { optimisticConcurrency: true });
 cartSchema.index({ user: 1 }, { unique: true });
 
 export const Cart = model<ICart>("Cart", cartSchema);
 
  export interface IOrderItem  {
   product: Types.ObjectId;
-  quantity: Number;
+  quantity: number;
   name: string;
   unitPriceKobo:number;
   lineTotalKobo:number
@@ -69,6 +69,8 @@ export interface IOrder {
   items: IOrderItem[];
   totalAmountKobo: number;
   status: "pending" | "paid" | "shipped" | "completed" | "cancelled";
+  idempotencyKey?: string;
+  reservationExpiresAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -109,9 +111,16 @@ export const orderSchema = new Schema<IOrder>(
       enum: ["pending", "paid", "shipped", "completed", "cancelled"],
       default: "pending",
     },
+    idempotencyKey: { type: String, select: false },
+    reservationExpiresAt: Date,
   },
   { timestamps: true }
 );
+orderSchema.index(
+  { user: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } } }
+);
+orderSchema.index({ status: 1, reservationExpiresAt: 1 });
 export const Order = model<IOrder>("Order", orderSchema);
 
 

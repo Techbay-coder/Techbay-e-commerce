@@ -1,0 +1,24 @@
+﻿@import "tailwindcss";
+
+@theme {
+  --color-techbay-text: #182420;
+  --color-techbay-surface: #f5f7f4;
+  --color-techbay-header: #142e26;
+  --color-techbay-border: #d8e1da;
+  --color-techbay-input: #aabbb0;
+  --color-techbay-action: #245a47;
+  --color-techbay-image: #edf2ee;
+  --color-techbay-muted: #4b6056;
+  --color-techbay-available: #226345;
+  --color-techbay-focus: #39886e;
+}
+
+@layer base {
+  body {
+    @apply bg-techbay-surface text-techbay-text;
+  }
+
+  :focus-visible {
+    @apply outline-3 outline-offset-3 outline-techbay-focus;
+  }
+}

@@ -8,6 +8,8 @@ class OrderError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
+const reservationDurationMs = 15 * 60 * 1000;
+
 function customerId(req: AuthenticatedRequest, res: Response): string | undefined {
   const id = req.authUser?.id;
   if (!id || !/^[a-f\d]{24}$/i.test(id)) {
@@ -22,7 +24,7 @@ function sendError(res: Response, error: unknown): void {
     res.status(error.status).json({ message: error.message });
     return;
   }
-  console.error("Order operation failed:", error);
+  console.error("Order operation failed");
   res.status(500).json({ message: "Internal server error" });
 }
 
@@ -38,14 +40,21 @@ function priceInKobo(price: number): number {
 export async function createOrder(req: AuthenticatedRequest, res: Response): Promise<void> {
   const user = customerId(req, res);
   if (!user) return;
+  const idempotencyKey = req.get("Idempotency-Key");
+  if (!idempotencyKey || !/^[\w-]{1,128}$/.test(idempotencyKey)) {
+    res.status(400).json({ message: "Provide a valid Idempotency-Key header" });
+    return;
+  }
   if (req.body && (typeof req.body !== "object" || Array.isArray(req.body) || Object.keys(req.body).length)) {
     res.status(400).json({ message: "Create an order from your cart without a request body" });
     return;
   }
 
   try {
-    // The cart clear and order insert must succeed or fail together.
-    const order = await mongoose.connection.transaction(async session => {
+    const result = await mongoose.connection.transaction(async session => {
+      const existing = await Order.findOne({ user, idempotencyKey }).session(session);
+      if (existing) return { order: existing, status: 200 };
+
       const cart = await Cart.findOne({ user }).session(session);
       if (!cart?.items.length) throw new OrderError(400, "Cart is empty");
 
@@ -75,13 +84,82 @@ export async function createOrder(req: AuthenticatedRequest, res: Response): Pro
           quantity: cartItem.quantity, unitPriceKobo, lineTotalKobo });
       }
 
-      const [created] = await Order.create([{ user, items, totalAmountKobo, status: "pending" }], { session });
+      for (const item of items) {
+        const reserved = await Product.updateOne(
+          { _id: item.product, stock: { $gte: item.quantity } },
+          { $inc: { stock: -item.quantity } },
+          { session },
+        );
+        if (!reserved.modifiedCount) throw new OrderError(409, "A product in the cart has insufficient stock");
+      }
+
+      const [created] = await Order.create([{
+        user, items, totalAmountKobo, status: "pending", idempotencyKey,
+        reservationExpiresAt: new Date(Date.now() + reservationDurationMs),
+      }], { session });
       if (!created) throw new Error("Order creation failed");
       cart.items = [];
       await cart.save({ session });
-      return created;
+      const { idempotencyKey: _key, ...order } = created.toObject();
+      return { order, status: 201 };
     });
-    res.status(201).json(order);
+    res.status(result.status).json(result.order);
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === 11000) {
+      try {
+        const existing = await Order.findOne({ user, idempotencyKey });
+        if (existing) { res.status(200).json(existing); return; }
+      } catch (lookupError) { sendError(res, lookupError); return; }
+    }
+    sendError(res, error);
+  }
+}
+
+async function releaseReservation(id: string, user?: string) {
+  return mongoose.connection.transaction(async session => {
+    const filter = user ? { _id: id, user } : { _id: id };
+    const order = await Order.findOne(filter).session(session);
+    if (!order) return null;
+    if (order.status === "cancelled") return order;
+    if (order.status !== "pending" || !order.reservationExpiresAt) {
+      if (user) throw new OrderError(409, "This order has no active reservation to cancel");
+      return null;
+    }
+    if (!user && order.reservationExpiresAt.getTime() > Date.now()) return null;
+
+    order.status = "cancelled";
+    await order.save({ session });
+    for (const item of order.items) {
+      await Product.updateOne(
+        { _id: item.product }, { $inc: { stock: item.quantity } }, { session },
+      );
+    }
+    return order;
+  });
+}
+
+export async function expireReservations(): Promise<void> {
+  const expired = await Order.find({
+    status: "pending", reservationExpiresAt: { $lte: new Date() },
+  }).select("_id").sort({ reservationExpiresAt: 1 }).limit(100).lean();
+  for (const order of expired) {
+    try { await releaseReservation(order._id.toString()); }
+    catch { console.error("Could not release an expired order reservation"); }
+  }
+}
+
+export async function cancelOrder(req: AuthenticatedRequest, res: Response): Promise<void> {
+  const user = customerId(req, res);
+  if (!user) return;
+  const id = req.params.id;
+  if (typeof id !== "string" || !/^[a-f\d]{24}$/i.test(id)) {
+    res.status(400).json({ message: "Invalid order ID" });
+    return;
+  }
+  try {
+    const order = await releaseReservation(id, user);
+    if (!order) { res.status(404).json({ message: "Order not found" }); return; }
+    res.status(200).json(order);
   } catch (error) { sendError(res, error); }
 }
 

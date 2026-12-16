@@ -6,6 +6,8 @@ export interface IProduct {
   price: number;
   category: string;
   stock: number;
+  images?: string[];
+  specs?: { name: string; value: string }[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -17,6 +19,13 @@ const productSchema = new Schema<IProduct>({
   price: { type: Number, required: true, min: 0, validate: Number.isFinite },
   category: { type: String, required: true, trim: true, maxlength: 80 },
   stock: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+  images: { type: [String], default: undefined },
+  specs: {
+    type: [new Schema({ name: String, value: String }, { _id: false })],
+    default: undefined,
+  },
 }, { timestamps: true });
+
+productSchema.index({ name: 'text', description: 'text' });
 
 export const Product = model<IProduct>("Product", productSchema);

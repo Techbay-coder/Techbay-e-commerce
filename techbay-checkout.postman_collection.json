@@ -1,0 +1,373 @@
+{
+  "info": {
+    "name": "Techbay checkout smoke test",
+    "description": "Run against an isolated test database with a dedicated in-stock fixture product.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "productId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Register buyer",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/users",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Checkout test\",\"email\":\"{{buyerEmail}}\",\"password\":\"{{buyerPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('buyerEmail', `techbay-${pm.variables.replaceIn('{{$guid}}')}@example.test`);",
+              "pm.collectionVariables.set('buyerPassword', pm.variables.replaceIn('{{$guid}}'));",
+              "pm.collectionVariables.set('checkoutKey', pm.variables.replaceIn('{{$guid}}'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 201\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/users/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{buyerEmail}}\",\"password\":\"{{buyerPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('token', pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read fixture stock",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/products/{{productId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response assertion 1\", () => { pm.expect(pm.response.json().stock).to.be.above(0); });",
+              "pm.collectionVariables.set('initialStock', pm.response.json().stock);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject malformed cart update",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/cart/items/{{productId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Add cart item",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/cart/items",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"productId\":\"{{productId}}\",\"quantity\":1}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Checkout",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/orders",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{checkoutKey}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 201\", () => pm.response.to.have.status(201));",
+              "const order = pm.response.json();",
+              "pm.test(\"Response assertion 2\", () => { pm.expect(order.status).to.eql('pending'); });",
+              "pm.test(\"Response assertion 3\", () => { pm.expect(order).to.have.property('reservationExpiresAt'); });",
+              "pm.collectionVariables.set('orderId', order._id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Retry checkout",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/orders",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{checkoutKey}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response assertion 1\", () => { pm.expect(pm.response.json()._id).to.eql(pm.variables.get('orderId')); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Verify stock reservation",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/products/{{productId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response assertion 1\", () => { pm.expect(pm.response.json().stock).to.eql(Number(pm.variables.get('initialStock')) - 1); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Verify empty cart",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/cart",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response assertion 1\", () => { pm.expect(pm.response.json().items).to.have.lengthOf(0); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cancel order",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/orders/{{orderId}}/cancel",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response assertion 1\", () => { pm.expect(pm.response.json().status).to.eql('cancelled'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Retry cancellation",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/orders/{{orderId}}/cancel",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response assertion 1\", () => { pm.expect(pm.response.json().status).to.eql('cancelled'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Verify stock restoration",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/products/{{productId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response assertion 1\", () => { pm.expect(pm.response.json().stock).to.eql(Number(pm.variables.get('initialStock'))); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read cancelled order",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/orders/{{orderId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response assertion 1\", () => { pm.expect(pm.response.json().status).to.eql('cancelled'); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import { Response } from "express";
-import { Types } from "mongoose";
+import { Error as MongooseError, Types } from "mongoose";
 import { AuthenticatedRequest } from "../middleware/authmiddlware";
 import { Cart, ICart } from "../models/user-model";
 import { Product } from "../models/product-model";
@@ -32,7 +32,12 @@ function validQuantity(value: unknown, res: Response): value is number {
 }
 
 function serverError(res: Response, error: unknown): void {
-  console.error("Cart operation failed:", error);
+  if (error instanceof MongooseError.VersionError ||
+      (error && typeof error === "object" && "code" in error && error.code === 11000)) {
+    res.status(409).json({ message: "Cart changed concurrently. Reload it before retrying." });
+    return;
+  }
+  console.error("Cart operation failed");
   res.status(500).json({ message: "Internal server error" });
 }
 
@@ -48,6 +53,7 @@ async function cartResponse(cart: ICart | null, res: Response): Promise<void> {
   const items = cart.items.map(item => {
     const product = byId.get(item.product.toString()) ?? null;
     return {
+      productId: item.product.toString(),
       product,
       quantity: item.quantity,
       subtotal: product ? product.price * item.quantity : null,
@@ -105,7 +111,11 @@ export async function updateCartItem(req: AuthenticatedRequest, res: Response): 
   const productId = rawProductId.toLowerCase();
   const body = req.body as { quantity?: unknown } | undefined;
   if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).length !== 1 || !validQuantity(body.quantity, res)) return;
+      Object.keys(body).length !== 1 || !Object.hasOwn(body, "quantity")) {
+    res.status(400).json({ message: "Provide only quantity" });
+    return;
+  }
+  if (!validQuantity(body.quantity, res)) return;
 
   try {
     const cart = await Cart.findOne({ user });
