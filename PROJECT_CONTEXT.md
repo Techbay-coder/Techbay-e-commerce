@@ -75,7 +75,7 @@ Acceptance requires a single order and stock claim when two buyers compete for t
 ## Storefront and API documentation update — December 11, 2026
 
 - The frontend runs at `http://localhost:5173`. Run `npm.cmd run dev --prefix frontend` from the repository root. Its `VITE_API_BASE_URL` setting points to the backend, which defaults to `http://localhost:5000`. The backend reads its own `PORT` setting. Run each dev server in a separate terminal.
-- The storefront shell lives in `frontend/src/App.tsx`. The catalog page, product card, API client and styles live in `frontend/src/features/catalog/`. The catalog has search, category and stock filters, pagination and a retry button. Product details, login, cart and checkout screens are pending. See [frontend setup](frontend/README.md).
+- The storefront homepage lives in `frontend/src/App.tsx`. The catalog page, product card and API client live in `frontend/src/features/catalog/`. The catalog has search, category and stock filters, pagination and a retry button. Product details, login, cart and checkout screens are pending. See [frontend setup](frontend/README.md).
 - `GET /api/products` supports search and filtering. Admin product writes accept optional HTTPS photo URLs and structured specs.
 - Swagger UI is at `/docs` and the OpenAPI JSON is at `/openapi.json` on the backend. `src/docs/openapi.ts` describes the 20 implemented endpoints. Keep it in sync when route contracts change. Swagger is disabled by default in production and can be enabled with `SWAGGER_ENABLED=true`.
 - For separate hosting, build and publish `frontend/dist`. Configure `VITE_API_BASE_URL` before the frontend build and set `FRONTEND_ORIGINS` on the API to the storefront origin.
@@ -86,3 +86,25 @@ On December 11, 2026, the local product API responded successfully and reported 
 On December 12, 2026, the frontend login draft was reverted at the user's request. Techbay's login design and Add Product page are pending.
 
 Tailwind CSS was added to Techbay's Vite frontend. The storefront header, catalog filters, product cards, and pagination use utility classes. The frontend build and lint passed.
+
+## Storefront homepage direction — December 16, 2026
+
+- The homepage uses the user's ShopVista screenshot as a visual reference for a warm editorial shopping flow. Techbay has its own name, copy, spacing, colors and component layout.
+- The page includes a product search header, generated lifestyle hero, category navigation, catalog filters and cards, editorial category panels, and footer. Search, category filters, stock filters and pagination call the existing catalog API.
+- The hero photo is saved at `frontend/public/images/techbay-home-hero.png`. It was generated for Techbay and contains no brand text.
+- The empty catalog state remains useful while the database has no products. Real product images come from each product's `images` field.
+
+## Admin product entry — December 17, 2026
+
+- The frontend provides `/admin/login` and `/admin/products/new`. Admin sign-in calls `POST /api/users/login`. Product creation calls the existing admin-protected `POST /api/products` endpoint.
+- The product form accepts product name, category, description, NGN price, stock quantity, and up to eight public HTTPS image links. It previews the links before saving. The API stores the links on the product. Direct file uploads and bulk spreadsheet import are not implemented.
+- The returned admin token is held in frontend memory and clears on refresh. Public registration assigns the `user` role, so an admin account must be provisioned separately before using the admin pages.
+- The frontend production build and lint passed after adding the admin flow.
+
+- Local admin pages return HTTP 200 at `/admin/login` on port 5173. A later live catalog request returned HTTP 200 with zero products, confirming the API could read the connected database. Admin sign-in and product creation still need a real admin account to verify.
+
+## Shared frontend API service — December 17, 2026
+
+- `frontend/src/services/service.ts` now centralizes typed calls for all 20 operations in `src/docs/openapi.ts`: health, users, products, cart and orders. It also handles JSON requests, bearer tokens, timeouts, API errors and optional cancellation signals.
+- Catalog browse, admin login and product creation use the shared service. Duplicate feature-specific API clients were removed. The service has types for the documented account, product, cart and order responses.
+- Frontend build, lint and backend typecheck passed after the refactor. The live products endpoint returned HTTP 200 with zero products; the catalog is empty until product records are added.

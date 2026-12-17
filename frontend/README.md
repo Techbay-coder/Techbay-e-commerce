@@ -5,7 +5,7 @@ This React and TypeScript app runs and builds independently of the Express API.
 1. Start the API from the repository root with `npm.cmd run dev` after configuring MongoDB and JWT settings.
 2. If your API runs on a different origin, copy `frontend/.env.example` to `frontend/.env` and set `VITE_API_BASE_URL`. The default is `http://localhost:5000`.
 3. In a second terminal, run `npm.cmd ci --prefix frontend` and `npm.cmd run dev --prefix frontend` from the repository root.
-4. Open `http://localhost:5173` or the URL printed by Vite. The catalog calls the API directly for search, filters, and pagination.
+4. Open `http://localhost:5173` or the URL printed by Vite. The Techbay homepage calls the API for search, category and stock filters, and pagination.
 
 The API allows the default Vite development origins on port 5173. If your dev server uses a different origin, set `FRONTEND_ORIGINS` in the backend environment and restart it.
 
@@ -13,9 +13,12 @@ For separate hosting, set the frontend service's project directory to `frontend`
 
 ## Frontend structure
 
-- `src/App.tsx` holds the storefront header and mounts the catalog.
+- `src/App.tsx` holds the storefront header, hero, category links, feature strip, editorial collection cards, and footer.
+- `public/images/techbay-home-hero.png` is the generated Techbay homepage hero photo.
 - `src/index.css` imports Tailwind CSS and defines the Techbay color tokens and global styles.
-- `src/features/catalog/` holds the catalog page, product card, and API client. Component styling uses Tailwind utility classes in the JSX.
+- `src/services/service.ts` is the typed API service layer. It centralizes the frontend calls for all 20 operations documented in Swagger, including shared request handling and bearer-token support.
+- `src/features/catalog/` holds the catalog page and product card. `src/features/admin/` holds the admin sign-in and product-entry pages. Component styling uses Tailwind utility classes in the JSX.
+- Visit `/admin/login` to sign in with an admin account and open the product entry form. Images are entered as public HTTPS links. The session stays in memory and clears on refresh.
 
 ## Catalog API
 

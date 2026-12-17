@@ -1,6 +1,12 @@
 ﻿@import "tailwindcss";
 
 @theme {
+  --color-techbay-ink: #20241f;
+  --color-techbay-cream: #faf6ef;
+  --color-techbay-green: #173b32;
+  --color-techbay-teal: #16827d;
+  --color-techbay-line: #e8e0d5;
+  --color-techbay-soft: #f1e9df;
   --color-techbay-text: #182420;
   --color-techbay-surface: #f5f7f4;
   --color-techbay-header: #142e26;
@@ -8,7 +14,7 @@
   --color-techbay-input: #aabbb0;
   --color-techbay-action: #245a47;
   --color-techbay-image: #edf2ee;
-  --color-techbay-muted: #4b6056;
+  --color-techbay-muted: #59675f;
   --color-techbay-available: #226345;
   --color-techbay-focus: #39886e;
 }
